@@ -6,8 +6,8 @@ from typing import Dict, Optional, List
 from dataclasses import dataclass
 from datetime import datetime
 
-from groq import Groq
-from dotenv import load_dotenv
+from groq import Groq # type: ignore
+from dotenv import load_dotenv # type: ignore
 
 
 # Configure logging
