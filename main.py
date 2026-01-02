@@ -1,5 +1,6 @@
 import streamlit as st
 import requests
+import time
 
 # Set Streamlit theme to light and wide mode
 st.set_page_config(
@@ -136,6 +137,18 @@ else:
 
     api_url = "http://localhost:8000"
 
+    # Function to check server status
+    def check_server_status():
+        try:
+            response = requests.get(f"{api_url}/", timeout=5)
+            return response.status_code == 200
+        except:
+            return False
+
+    # Check server status once and cache it
+    if "server_status" not in st.session_state:
+        st.session_state.server_status = check_server_status()
+
     with tab1:
         st.markdown("### ℹ️ About Herbal Vision")
         st.markdown("""
@@ -178,151 +191,177 @@ else:
 
     with tab2:
         st.markdown("### 💬 Plant Health Chatbot")
-        st.markdown("Ask me anything about leaf diseases, symptoms, treatments, or plant care!")
+        if not st.session_state.server_status:
+            st.warning("⚠️ **Backend Server Not Running**")
+            st.markdown("""
+            The chatbot requires the FastAPI backend server to be running. Please start the server using:
 
-        # Initialize chat history
-        if "chat_history" not in st.session_state:
-            st.session_state.chat_history = []
+            ```bash
+            uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+            ```
 
-        # Display chat history
-        for message in st.session_state.chat_history:
-            with st.chat_message(message["role"]):
-                st.markdown(message["content"])
+            Or run the provided startup script if available.
+            """)
+            st.markdown("**Note:** Make sure you have set up your `GROQ_API_KEY` in a `.env` file.")
+        else:
+            st.markdown("Ask me anything about leaf diseases, symptoms, treatments, or plant care!")
 
-        # Chat input
-        if prompt := st.chat_input("Ask about plant diseases..."):
-            # Add user message to history
-            st.session_state.chat_history.append({"role": "user", "content": prompt})
+            # Initialize chat history
+            if "chat_history" not in st.session_state:
+                st.session_state.chat_history = []
 
-            # Display user message
-            with st.chat_message("user"):
-                st.markdown(prompt)
+            # Display chat history
+            for message in st.session_state.chat_history:
+                with st.chat_message(message["role"]):
+                    st.markdown(message["content"])
 
-            # Get bot response
-            with st.chat_message("assistant"):
-                with st.spinner("Thinking..."):
-                    try:
-                        response = requests.post(f"{api_url}/chat", json={"message": prompt})
-                        if response.status_code == 200:
-                            bot_response = response.json().get("response", "Sorry, I couldn't process your request.")
-                        else:
-                            bot_response = f"Error: {response.status_code} - {response.text}"
-                    except Exception as e:
-                        bot_response = f"Error connecting to chatbot: {str(e)}"
+            # Chat input
+            if prompt := st.chat_input("Ask about plant diseases..."):
+                # Add user message to history
+                st.session_state.chat_history.append({"role": "user", "content": prompt})
 
-                st.markdown(bot_response)
+                # Display user message
+                with st.chat_message("user"):
+                    st.markdown(prompt)
 
-            # Add bot response to history
-            st.session_state.chat_history.append({"role": "assistant", "content": bot_response})
+                # Get bot response
+                with st.chat_message("assistant"):
+                    with st.spinner("Thinking..."):
+                        try:
+                            response = requests.post(f"{api_url}/chat", json={"message": prompt})
+                            if response.status_code == 200:
+                                bot_response = response.json().get("response", "Sorry, I couldn't process your request.")
+                            else:
+                                bot_response = f"Error: {response.status_code} - {response.text}"
+                        except Exception as e:
+                            bot_response = f"Error connecting to chatbot: {str(e)}"
+
+                    st.markdown(bot_response)
+
+                # Add bot response to history
+                st.session_state.chat_history.append({"role": "assistant", "content": bot_response})
 
     with tab3:
-        col1, col2 = st.columns([1, 2])
-        with col1:
-            uploaded_file = st.file_uploader(
-                "Upload Leaf Image", type=["jpg", "jpeg", "png"])
-            if uploaded_file is not None:
-                st.image(uploaded_file, caption="Preview")
+        if not st.session_state.server_status:
+            st.warning("⚠️ **Backend Server Not Running**")
+            st.markdown("""
+            The disease detection feature requires the FastAPI backend server to be running. Please start the server using:
 
-        with col2:
-            if uploaded_file is not None:
-                if st.button("🔍 Detect Disease", use_container_width=True):
-                    with st.spinner("Analyzing image and contacting API..."):
-                        try:
-                            files = {
-                                "file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
-                            response = requests.post(
-                                f"{api_url}/disease-detection-file", files=files)
-                            if response.status_code == 200:
-                                result = response.json()
+            ```bash
+            uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+            ```
 
-                                # Check if it's an invalid image
-                                if result.get("disease_type") == "invalid_image":
-                                    st.markdown("<div class='result-card'>",
-                                                unsafe_allow_html=True)
-                                    st.markdown(
-                                        "<div class='disease-title'>⚠️ Invalid Image</div>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        "<div style='color: #ff5722; font-size: 1.1em; margin-bottom: 1em;'>Please upload a clear image of a plant leaf for accurate disease detection.</div>", unsafe_allow_html=True)
+            Or run the provided startup script if available.
+            """)
+            st.markdown("**Note:** Make sure you have set up your `GROQ_API_KEY` in a `.env` file.")
+        else:
+            col1, col2 = st.columns([1, 2])
+            with col1:
+                uploaded_file = st.file_uploader(
+                    "Upload Leaf Image", type=["jpg", "jpeg", "png"])
+                if uploaded_file is not None:
+                    st.image(uploaded_file, caption="Preview")
 
-                                    # Show the symptoms (which contain the error message)
-                                    if result.get("symptoms"):
+            with col2:
+                if uploaded_file is not None:
+                    if st.button("🔍 Detect Disease", use_container_width=True):
+                        with st.spinner("Analyzing image and contacting API..."):
+                            try:
+                                files = {
+                                    "file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
+                                response = requests.post(
+                                    f"{api_url}/disease-detection-file", files=files)
+                                if response.status_code == 200:
+                                    result = response.json()
+
+                                    # Check if it's an invalid image
+                                    if result.get("disease_type") == "invalid_image":
+                                        st.markdown("<div class='result-card'>",
+                                                    unsafe_allow_html=True)
                                         st.markdown(
-                                            "<div class='section-title'>Issue</div>", unsafe_allow_html=True)
+                                            "<div class='disease-title'>⚠️ Invalid Image</div>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            "<div style='color: #ff5722; font-size: 1.1em; margin-bottom: 1em;'>Please upload a clear image of a plant leaf for accurate disease detection.</div>", unsafe_allow_html=True)
+
+                                        # Show the symptoms (which contain the error message)
+                                        if result.get("symptoms"):
+                                            st.markdown(
+                                                "<div class='section-title'>Issue</div>", unsafe_allow_html=True)
+                                            st.markdown("<ul class='symptom-list'>",
+                                                        unsafe_allow_html=True)
+                                            for symptom in result.get("symptoms", []):
+                                                st.markdown(
+                                                    f"<li>{symptom}</li>", unsafe_allow_html=True)
+                                            st.markdown("</ul>", unsafe_allow_html=True)
+
+                                        # Show treatment recommendations
+                                        if result.get("treatment"):
+                                            st.markdown(
+                                                "<div class='section-title'>What to do</div>", unsafe_allow_html=True)
+                                            st.markdown("<ul class='treatment-list'>",
+                                                        unsafe_allow_html=True)
+                                            for treat in result.get("treatment", []):
+                                                st.markdown(
+                                                    f"<li>{treat}</li>", unsafe_allow_html=True)
+                                            st.markdown("</ul>", unsafe_allow_html=True)
+
+                                        st.markdown("</div>", unsafe_allow_html=True)
+
+                                    elif result.get("disease_detected"):
+                                        st.markdown("<div class='result-card'>",
+                                                    unsafe_allow_html=True)
+                                        st.markdown(
+                                            f"<div class='disease-title'>🦠 {result.get('disease_name', 'N/A')}</div>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            f"<span class='info-badge'>Type: {result.get('disease_type', 'N/A')}</span>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            f"<span class='info-badge'>Severity: {result.get('severity', 'N/A')}</span>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            f"<span class='info-badge'>Confidence: {result.get('confidence', 'N/A')}%</span>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            "<div class='section-title'>Symptoms</div>", unsafe_allow_html=True)
                                         st.markdown("<ul class='symptom-list'>",
                                                     unsafe_allow_html=True)
                                         for symptom in result.get("symptoms", []):
                                             st.markdown(
                                                 f"<li>{symptom}</li>", unsafe_allow_html=True)
                                         st.markdown("</ul>", unsafe_allow_html=True)
-
-                                    # Show treatment recommendations
-                                    if result.get("treatment"):
                                         st.markdown(
-                                            "<div class='section-title'>What to do</div>", unsafe_allow_html=True)
+                                            "<div class='section-title'>Possible Causes</div>", unsafe_allow_html=True)
+                                        st.markdown("<ul class='cause-list'>",
+                                                    unsafe_allow_html=True)
+                                        for cause in result.get("possible_causes", []):
+                                            st.markdown(
+                                                f"<li>{cause}</li>", unsafe_allow_html=True)
+                                        st.markdown("</ul>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            "<div class='section-title'>Treatment</div>", unsafe_allow_html=True)
                                         st.markdown("<ul class='treatment-list'>",
                                                     unsafe_allow_html=True)
                                         for treat in result.get("treatment", []):
                                             st.markdown(
                                                 f"<li>{treat}</li>", unsafe_allow_html=True)
                                         st.markdown("</ul>", unsafe_allow_html=True)
-
-                                    st.markdown("</div>", unsafe_allow_html=True)
-
-                                elif result.get("disease_detected"):
-                                    st.markdown("<div class='result-card'>",
-                                                unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<div class='disease-title'>🦠 {result.get('disease_name', 'N/A')}</div>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<span class='info-badge'>Type: {result.get('disease_type', 'N/A')}</span>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<span class='info-badge'>Severity: {result.get('severity', 'N/A')}</span>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<span class='info-badge'>Confidence: {result.get('confidence', 'N/A')}%</span>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        "<div class='section-title'>Symptoms</div>", unsafe_allow_html=True)
-                                    st.markdown("<ul class='symptom-list'>",
-                                                unsafe_allow_html=True)
-                                    for symptom in result.get("symptoms", []):
                                         st.markdown(
-                                            f"<li>{symptom}</li>", unsafe_allow_html=True)
-                                    st.markdown("</ul>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        "<div class='section-title'>Possible Causes</div>", unsafe_allow_html=True)
-                                    st.markdown("<ul class='cause-list'>",
-                                                unsafe_allow_html=True)
-                                    for cause in result.get("possible_causes", []):
+                                            f"<div class='timestamp'>🕒 {result.get('analysis_timestamp', 'N/A')}</div>", unsafe_allow_html=True)
+                                        st.markdown("</div>", unsafe_allow_html=True)
+                                    else:
+                                        # Healthy leaf case
+                                        st.markdown("<div class='result-card'>",
+                                                    unsafe_allow_html=True)
                                         st.markdown(
-                                            f"<li>{cause}</li>", unsafe_allow_html=True)
-                                    st.markdown("</ul>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        "<div class='section-title'>Treatment</div>", unsafe_allow_html=True)
-                                    st.markdown("<ul class='treatment-list'>",
-                                                unsafe_allow_html=True)
-                                    for treat in result.get("treatment", []):
+                                            "<div class='disease-title'>✅ Healthy Leaf</div>", unsafe_allow_html=True)
                                         st.markdown(
-                                            f"<li>{treat}</li>", unsafe_allow_html=True)
-                                    st.markdown("</ul>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<div class='timestamp'>🕒 {result.get('analysis_timestamp', 'N/A')}</div>", unsafe_allow_html=True)
-                                    st.markdown("</div>", unsafe_allow_html=True)
+                                            "<div style='color: #4caf50; font-size: 1.1em; margin-bottom: 1em;'>No disease detected in this leaf. The plant appears to be healthy!</div>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            f"<span class='info-badge'>Status: {result.get('disease_type', 'healthy')}</span>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            f"<span class='info-badge'>Confidence: {result.get('confidence', 'N/A')}%</span>", unsafe_allow_html=True)
+                                        st.markdown(
+                                            f"<div class='timestamp'>🕒 {result.get('analysis_timestamp', 'N/A')}</div>", unsafe_allow_html=True)
+                                        st.markdown("</div>", unsafe_allow_html=True)
                                 else:
-                                    # Healthy leaf case
-                                    st.markdown("<div class='result-card'>",
-                                                unsafe_allow_html=True)
-                                    st.markdown(
-                                        "<div class='disease-title'>✅ Healthy Leaf</div>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        "<div style='color: #4caf50; font-size: 1.1em; margin-bottom: 1em;'>No disease detected in this leaf. The plant appears to be healthy!</div>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<span class='info-badge'>Status: {result.get('disease_type', 'healthy')}</span>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<span class='info-badge'>Confidence: {result.get('confidence', 'N/A')}%</span>", unsafe_allow_html=True)
-                                    st.markdown(
-                                        f"<div class='timestamp'>🕒 {result.get('analysis_timestamp', 'N/A')}</div>", unsafe_allow_html=True)
-                                    st.markdown("</div>", unsafe_allow_html=True)
-                            else:
-                                st.error(f"API Error: {response.status_code}")
-                                st.write(response.text)
-                        except Exception as e:
-                            st.error(f"Error: {str(e)}")
+                                    st.error(f"API Error: {response.status_code}")
+                                    st.write(response.text)
+                            except Exception as e:
+                                st.error(f"Error: {str(e)}")
